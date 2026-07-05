@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: timescaledev/timescaledb:latest-pg15
+        env:
+          POSTGRES_USER: lifereplay
+          POSTGRES_PASSWORD: lifereplay
+          POSTGRES_DB: lifereplay
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - run: pip install ruff mypy pytest
+      - run: ruff check backend/
+      - name: Run tests
+        run: pytest backend/tests/ -v
+        env:
+          DATABASE_URL: postgresql://lifereplay:lifereplay@localhost:5432/lifereplay
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm install
+        working-directory: mobile
+      - run: npx tsc --noEmit
+        working-directory: mobile
+        continue-on-error: true
+      - run: npx expo export --platform web
+        working-directory: mobile
+        continue-on-error: true
+
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - run: python ml/training/validate.py
